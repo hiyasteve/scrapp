@@ -4,8 +4,9 @@
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const OVERPASS_URLS = [
-  'https://overpass.kumi.systems/api/interpreter',
   'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
 ];
 
 // Bounding box covering the UK (and a little beyond — harmless)
@@ -28,7 +29,7 @@ function buildAddress(tags) {
   return parts.join(', ') || 'Address unknown';
 }
 
-async function fetchOverpass(retries = 4, delayMs = 15000) {
+async function fetchOverpass(retries = 6, delayMs = 15000) {
   let lastErr;
   for (let attempt = 1; attempt <= retries; attempt++) {
     const url = OVERPASS_URLS[(attempt - 1) % OVERPASS_URLS.length];
@@ -42,7 +43,17 @@ async function fetchOverpass(retries = 4, delayMs = 15000) {
         },
         body: 'data=' + encodeURIComponent(QUERY),
       });
-      if (res.ok) return res;
+      if (res.ok) {
+        // Overpass sometimes answers 200 with an XML/HTML error page (overloaded
+        // mirror, query timeout, rate limit) instead of JSON. Treat that as retryable.
+        const text = await res.text();
+        try {
+          return JSON.parse(text);
+        } catch {
+          const snippet = text.replace(/\s+/g, ' ').slice(0, 300);
+          throw new Error(`Overpass returned non-JSON from ${url}: ${snippet}`);
+        }
+      }
       const retryable = res.status === 504 || res.status === 503 || res.status === 429;
       if (!retryable || attempt === retries) throw new Error(`Overpass error: ${res.status} ${res.statusText}`);
       lastErr = new Error(`Overpass error: ${res.status} ${res.statusText}`);
@@ -63,8 +74,7 @@ async function main() {
   }
 
   console.log('Querying Overpass API for UK fish & chip shops...');
-  const res = await fetchOverpass();
-  const data = await res.json();
+  const data = await fetchOverpass();
   console.log(`Found ${data.elements.length} elements from Overpass`);
 
   const now = new Date().toISOString();
