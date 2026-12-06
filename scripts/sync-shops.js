@@ -4,8 +4,9 @@
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const OVERPASS_URLS = [
-  'https://overpass.kumi.systems/api/interpreter',
   'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
 ];
 
 // Bounding box covering the UK (and a little beyond — harmless)
@@ -28,7 +29,7 @@ function buildAddress(tags) {
   return parts.join(', ') || 'Address unknown';
 }
 
-async function fetchOverpass(retries = 4, delayMs = 15000) {
+async function fetchOverpass(retries = 6, delayMs = 15000) {
   let lastErr;
   for (let attempt = 1; attempt <= retries; attempt++) {
     const url = OVERPASS_URLS[(attempt - 1) % OVERPASS_URLS.length];
